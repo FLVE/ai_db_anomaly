@@ -1,0 +1,7 @@
+phase: 2
+description: "Single instance, multi-metric (CPU, QPS, connections...)"
+
+metrics:
+  - "cdb_cpu_use_rate"
+  - "cdb_qps"
+  - "cdb_connections"

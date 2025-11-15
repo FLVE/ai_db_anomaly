@@ -1,0 +1,21 @@
+prometheus:
+  url: "https://prometheus-base.xiaoe-tools.com"
+  # 如果需要认证，取消下面的注释并填写
+  # auth:
+  #   type: "basic"  # basic 或 bearer
+  #   username: "your_username"
+  #   password: "your_password"
+  #   # 或使用 token (for bearer auth)
+  #   # token: "your_token"
+
+model:
+  phase1_path: "model/phase1_lstm_cpu.pt"
+  phase3_path: "model/phase3_lstm_cpu.pt"
+
+baseline:
+  phase1_path: "baseline/phase1_bucket_mu_sigma.json"
+  phase3_path: "baseline/phase3_bucket_mu_sigma.json"
+
+alert:
+  score_threshold: 3.0
+  cpu_threshold: 0.7

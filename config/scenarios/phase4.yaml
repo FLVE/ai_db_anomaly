@@ -1,0 +1,12 @@
+phase: 4
+description: "Multi-DB (MySQL, Redis, ...), multi-instance, multi-metric"
+
+db_types:
+  mysql:
+    metrics:
+      - "cdb_cpu_use_rate"
+      - "cdb_qps"
+  redis:
+    metrics:
+      - "redis_used_memory"
+      - "redis_ops_per_sec"

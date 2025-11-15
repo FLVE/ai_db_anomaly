@@ -1,0 +1,34 @@
+# Phase 3: 多实例 & 单指标（CPU）
+# 支持多个MySQL实例共享训练一个模型
+
+# 实例列表（可添加多个实例）
+instances:
+  - id: "cdb-6gkk27fm"
+    description: "主实例"
+  # 添加更多实例示例：
+  # - id: "cdb-xxxxxxxx"
+  #   description: "从实例1"
+  # - id: "cdb-yyyyyyyy"
+  #   description: "从实例2"
+
+# 指标配置（单指标：CPU）
+metric:
+  name: "cdb_cpu_use_rate"
+  step: "5s"
+
+# 训练配置
+train:
+  days: 14                          # 训练数据时间范围（天）
+  exclude_fault_periods: []         # 故障时段排除列表
+  # 示例：
+  # - instanceid: "cdb-6gkk27fm"
+  #   start: "2025-11-01T10:00:00Z"
+  #   end: "2025-11-01T12:00:00Z"
+  #   reason: "主机故障"
+
+# 基线配置
+baseline:
+  days: 14                          # 基线数据时间范围（天）
+  strategy: "per_instance"          # 策略：per_instance（按实例）或 global（全局）
+  # per_instance: 每个实例独立统计 μ、σ（推荐，因为不同实例负载模式可能不同）
+  # global: 所有实例混合统计（适合负载模式相似的实例集群）

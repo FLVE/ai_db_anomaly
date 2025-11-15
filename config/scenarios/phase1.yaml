@@ -1,0 +1,48 @@
+phase: 1
+description: "Single MySQL instance CPU prediction and anomaly detection"
+
+instance:
+  id: "cdb-6gkk27fm"
+
+metric:
+  name: "cdb_cpu_use_rate"
+  step: "5s"
+
+# 序列与特征配置
+sequence:
+  window_length: 120  # 时间窗口长度（分钟）
+                     # - 小时级周期（1-3小时）: 推荐 60-120
+                     # - 半天周期（4-6小时）: 推荐 120-240
+                     # - 天级周期: 推荐 60
+
+features:
+  # 时间特征列表：可选 'hour', 'dow', 'minute', 'dom'
+  # - 'hour': 小时 (0-23) - 捕捉日内周期
+  # - 'dow': 星期几 (0-6) - 捕捉周内周期
+  # - 'minute': 分钟 (0-59) - 捕捉小时内周期（如定时任务每小时第15分钟）
+  # - 'dom': 月内日期 (1-31) - 捕捉月度周期
+  time_features: ['hour', 'dow']  # 默认：天级+周级
+
+  # 示例配置：
+  # 小时内有周期性（如定时任务每小时执行）:
+  #   time_features: ['hour', 'dow', 'minute']
+  #
+  # 2-3小时周期（如批处理每2小时）:
+  #   time_features: ['hour', 'dow']
+  #   sequence.window_length: 120
+
+train:
+  days: 7  # 训练数据天数
+  epochs: 20  # 训练轮数（默认20，周期复杂时可增加到30-50）
+  exclude_fault_periods:
+    # 示例：添加需要排除的时间段
+    # - start: "2025-11-01T10:00:00"
+    #   end: "2025-11-01T12:00:00"
+    # - start: "2025-11-03T14:30:00"
+    #   end: "2025-11-03T15:45:00"
+    []
+
+# baseline 基线构建配置（可选，默认使用train.days）
+baseline:
+  days: 7  # 用于构建基线的健康数据天数（降低内存使用）
+           # 对于120分钟窗口，7天数据已足够
