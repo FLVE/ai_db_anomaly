@@ -1,6 +1,27 @@
+# Python
 .venv/
 __pycache__/
+*.pyc
+*.pyo
+*.egg-info/
 
+# Logs
 logs/*
 
-*.pyc
+# Environment variables (contains sensitive data)
+.env
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Model files (可选：如果模型文件很大，可以添加到 .gitignore)
+# model/*.pt
+# baseline/*.json
+
+# Backup files
+*.bak
+*.backup
+*_backup_*

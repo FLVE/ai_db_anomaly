@@ -12,7 +12,7 @@ Phase1: 基于训练好模型构建残差时间桶基线
 
 import os
 import json
-import yaml
+from offline.core.config_loader import load_yaml_with_env
 import numpy as np
 import torch
 from datetime import datetime, timedelta, timezone
@@ -40,10 +40,9 @@ logger.info(f"Log file: {log_file}")
 
 
 def load_config():
-    with open("config/settings.yaml", "r") as f:
-        settings = yaml.safe_load(f)
-    with open("config/scenarios/phase1.yaml", "r") as f:
-        scenario = yaml.safe_load(f)
+    """加载配置文件（支持环境变量替换）"""
+    settings = load_yaml_with_env("config/settings.yaml")
+    scenario = load_yaml_with_env("config/scenarios/phase1.yaml")
     return settings, scenario
 
 

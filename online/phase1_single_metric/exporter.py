@@ -92,8 +92,94 @@ def metrics():
 
 @app.route("/health")
 def health():
+    """健康检查端点"""
     return "OK", 200
 
 
+@app.route("/reload", methods=["POST"])
+def reload():
+    """
+    热加载模型端点（无需重启服务）
+
+    使用场景：
+    1. 重新训练模型后，调用此端点加载新模型
+    2. 更新基线后，调用此端点加载新基线
+    3. 修改配置后，调用此端点重新加载配置
+
+    调用方式：
+        curl -X POST http://localhost:8080/reload
+
+    返回：
+        200: 加载成功
+        500: 加载失败（会保留旧模型）
+    """
+    global predictor
+
+    if predictor is None:
+        logger.error("Predictor not initialized, cannot reload")
+        return {"status": "error", "message": "Predictor not initialized"}, 500
+
+    try:
+        logger.info("Received reload request")
+        success = predictor.reload_model()
+
+        if success:
+            logger.info("✅ Model reloaded successfully")
+            return {
+                "status": "success",
+                "message": "Model, scaler, and baseline reloaded successfully",
+                "timestamp": datetime.now().isoformat()
+            }, 200
+        else:
+            logger.error("❌ Model reload failed")
+            return {
+                "status": "error",
+                "message": "Reload failed, keeping old model",
+                "timestamp": datetime.now().isoformat()
+            }, 500
+
+    except Exception as e:
+        logger.error(f"Error during reload: {e}", exc_info=True)
+        return {
+            "status": "error",
+            "message": str(e),
+            "timestamp": datetime.now().isoformat()
+        }, 500
+
+
+@app.route("/info")
+def info():
+    """
+    查看当前模型信息
+
+    返回当前加载的模型配置信息
+    """
+    if predictor is None:
+        return {"status": "error", "message": "Predictor not initialized"}, 500
+
+    try:
+        return {
+            "status": "success",
+            "config": {
+                "instance_id": predictor.instance_id,
+                "metric": predictor.metric,
+                "window_length": predictor.seq_len,
+                "time_features": predictor.time_features,
+                "input_dim": predictor.input_dim,
+                "model_path": predictor.settings["model"]["phase1_path"],
+                "baseline_path": predictor.settings["baseline"]["phase1_path"]
+            }
+        }, 200
+    except Exception as e:
+        logger.error(f"Error getting info: {e}")
+        return {"status": "error", "message": str(e)}, 500
+
+
 if __name__ == "__main__":
+    logger.info("Starting Flask server on 0.0.0.0:8080")
+    logger.info("Available endpoints:")
+    logger.info("  GET  /metrics  - Prometheus metrics")
+    logger.info("  GET  /health   - Health check")
+    logger.info("  POST /reload   - Reload model (hot reload)")
+    logger.info("  GET  /info     - Model configuration info")
     app.run(host="0.0.0.0", port=8080)

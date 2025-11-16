@@ -10,7 +10,6 @@ Phase1: 单实例单指标 LSTM 训练脚本
 """
 
 import os
-import yaml
 import torch
 import torch.nn as nn
 from torch.utils.data import TensorDataset, DataLoader
@@ -22,6 +21,7 @@ from offline.core.data_loader import PrometheusClient, load_cpu_history
 from offline.core.features import add_time_features, build_sequences_single_metric
 from offline.core.model_lstm import LSTMPredictor
 from offline.core.scaler import CPUScaler
+from offline.core.config_loader import load_yaml_with_env
 
 # 配置日志：同时输出到文件和控制台
 os.makedirs("logs", exist_ok=True)
@@ -40,10 +40,9 @@ logger.info(f"Log file: {log_file}")
 
 
 def load_config():
-    with open("config/settings.yaml", "r") as f:
-        settings = yaml.safe_load(f)
-    with open("config/scenarios/phase1.yaml", "r") as f:
-        scenario = yaml.safe_load(f)
+    """加载配置文件（支持环境变量替换）"""
+    settings = load_yaml_with_env("config/settings.yaml")
+    scenario = load_yaml_with_env("config/scenarios/phase1.yaml")
     return settings, scenario
 
 
@@ -163,15 +162,30 @@ def main():
         return
 
     # 3. 数据清洗
-    # 3.1 剔除明确的故障时段
+    # 3.1 过滤负值（Prometheus 数据中可能存在异常负值）
+    logger.info("Filtering negative CPU values...")
+    before_len = len(df)
+    df = df[df['cpu'] >= 0].reset_index(drop=True)
+    removed_negative = before_len - len(df)
+    if removed_negative > 0:
+        logger.info(f"Removed {removed_negative} negative CPU values ({removed_negative/before_len*100:.2f}%)")
+
+    # 3.2 剔除明确的故障时段（通过配置文件指定）
     fault_periods = scenario["train"].get("exclude_fault_periods", [])
     if fault_periods:
         logger.info(f"Cleaning {len(fault_periods)} fault periods...")
         df = clean_fault_periods(df, fault_periods)
 
-    # 3.2 自动检测并移除明显异常
-    logger.info("Auto-detecting and removing anomalies (CPU>0.9 for 15+ min)...")
-    df = detect_and_remove_anomalies(df, cpu_threshold=0.9, duration_minutes=15)
+    # 3.3 不自动剔除高峰数据
+    # 重要：如果您的业务有每小时、每天的固定高峰（如每小时初 CPU 80-90%），
+    # 这些高峰应该保留在训练数据中，让模型学习周期性模式。
+    # 只有明确的故障时段才应该通过 exclude_fault_periods 配置删除。
+    #
+    # 如果确实需要自动剔除异常，请确保阈值使用百分比格式（如 90 而不是 0.9）：
+    # auto_remove_anomalies = scenario["train"].get("auto_remove_anomalies", False)
+    # if auto_remove_anomalies:
+    #     logger.info("Auto-detecting and removing anomalies (CPU>90 for 15+ min)...")
+    #     df = detect_and_remove_anomalies(df, cpu_threshold=90, duration_minutes=15)
 
     logger.info(f"After cleaning: {len(df)} data points remain")
 
@@ -229,7 +243,8 @@ def main():
     optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
     criterion = nn.MSELoss()
 
-    epochs = 20  # 增加到20个epoch
+    # 从配置读取 epochs
+    epochs = scenario.get("train", {}).get("epochs", 20)
     best_val_loss = float('inf')
     best_model_state = None
 

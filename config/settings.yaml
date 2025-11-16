@@ -1,12 +1,20 @@
 prometheus:
-  url: "https://prometheus-base.xiaoe-tools.com"
-  # 如果需要认证，取消下面的注释并填写
+  # URL 从环境变量读取，如果未设置则使用默认值
+  # 环境变量: PROMETHEUS_URL
+  url: "${PROMETHEUS_URL:http://127.0.0.1:9090}"
+
+  # 如果需要认证，可以在 .env 中设置:
+  # PROMETHEUS_AUTH_TYPE=basic
+  # PROMETHEUS_USERNAME=your_username
+  # PROMETHEUS_PASSWORD=your_password
+  # 或使用 bearer token:
+  # PROMETHEUS_AUTH_TYPE=bearer
+  # PROMETHEUS_TOKEN=your_token
   # auth:
-  #   type: "basic"  # basic 或 bearer
-  #   username: "your_username"
-  #   password: "your_password"
-  #   # 或使用 token (for bearer auth)
-  #   # token: "your_token"
+  #   type: "${PROMETHEUS_AUTH_TYPE}"
+  #   username: "${PROMETHEUS_USERNAME}"
+  #   password: "${PROMETHEUS_PASSWORD}"
+  #   token: "${PROMETHEUS_TOKEN}"
 
 model:
   phase1_path: "model/phase1_lstm_cpu.pt"
@@ -17,5 +25,7 @@ baseline:
   phase3_path: "baseline/phase3_bucket_mu_sigma.json"
 
 alert:
-  score_threshold: 3.0
-  cpu_threshold: 0.7
+  # 告警配置可以从环境变量读取
+  # 环境变量: ALERT_SCORE_THRESHOLD, ALERT_CPU_THRESHOLD
+  score_threshold: ${ALERT_SCORE_THRESHOLD:3.0}
+  cpu_threshold: ${ALERT_CPU_THRESHOLD:0.7}

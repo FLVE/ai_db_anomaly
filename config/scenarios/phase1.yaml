@@ -2,11 +2,15 @@ phase: 1
 description: "Single MySQL instance CPU prediction and anomaly detection"
 
 instance:
-  id: "cdb-6gkk27fm"
+  # 实例 ID 从环境变量读取，如果未设置则使用默认值
+  # 环境变量: PHASE1_INSTANCE_ID
+  id: "${PHASE1_INSTANCE_ID:cdb-6gkk27fm}"
 
 metric:
-  name: "cdb_cpu_use_rate"
-  step: "5s"
+  # 指标名称从环境变量读取
+  # 环境变量: PHASE1_METRIC_NAME
+  name: "${PHASE1_METRIC_NAME:cdb_cpu_use_rate}"
+  step: "60s"  # 修复：改为60秒以匹配窗口粒度，避免数据异常
 
 # 序列与特征配置
 sequence:
@@ -21,7 +25,7 @@ features:
   # - 'dow': 星期几 (0-6) - 捕捉周内周期
   # - 'minute': 分钟 (0-59) - 捕捉小时内周期（如定时任务每小时第15分钟）
   # - 'dom': 月内日期 (1-31) - 捕捉月度周期
-  time_features: ['hour', 'dow']  # 默认：天级+周级
+  time_features: ['hour', 'dow', 'minute']  # 添加 minute 捕捉小时内周期
 
   # 示例配置：
   # 小时内有周期性（如定时任务每小时执行）:
@@ -33,7 +37,7 @@ features:
 
 train:
   days: 7  # 训练数据天数
-  epochs: 20  # 训练轮数（默认20，周期复杂时可增加到30-50）
+  epochs: 30  # 训练轮数（增加到30，因为添加了 minute 特征，模型更复杂）
   exclude_fault_periods:
     # 示例：添加需要排除的时间段
     # - start: "2025-11-01T10:00:00"

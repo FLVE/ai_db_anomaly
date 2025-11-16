@@ -9,7 +9,6 @@ online.core.predictor
 """
 
 from typing import Dict
-import yaml
 import torch
 import numpy as np
 import pandas as pd
@@ -22,38 +21,89 @@ from offline.core.data_loader import PrometheusClient, load_cpu_history
 from offline.core.features import add_time_features, build_sequences_single_metric
 from offline.core.model_lstm import LSTMPredictor
 from offline.core.scaler import CPUScaler
+from offline.core.config_loader import load_yaml_with_env
 from online.core.bucket_loader import load_bucket_stats, get_bucket_key
 from online.core.scoring import compute_score_for_bucket
 
 
 class Phase1Predictor:
     def __init__(self, settings_path: str = "config/settings.yaml", scenario_path: str = "config/scenarios/phase1.yaml"):
-        with open(settings_path, "r") as f:
-            self.settings = yaml.safe_load(f)
-        with open(scenario_path, "r") as f:
-            self.scenario = yaml.safe_load(f)
+        self.settings_path = settings_path
+        self.scenario_path = scenario_path
 
+        # 加载配置
+        self._load_config()
+
+        # 初始化 Prometheus 客户端
         self.prom = PrometheusClient(base_url=self.settings["prometheus"]["url"])
         self.instance_id = self.scenario["instance"]["id"]
         self.metric = self.scenario["metric"]["name"]
 
+        # 加载模型、scaler 和基线
+        self._load_model_and_baseline()
+
+    def _load_config(self):
+        """加载配置文件（支持环境变量替换）"""
+        self.settings = load_yaml_with_env(self.settings_path)
+        self.scenario = load_yaml_with_env(self.scenario_path)
+
         # 读取配置
         self.time_features = self.scenario.get("features", {}).get("time_features", ["hour", "dow"])
         self.seq_len = self.scenario.get("sequence", {}).get("window_length", 60)
+        self.input_dim = 1 + len(self.time_features) * 2
 
-        # 计算输入维度：1个数值特征 + N个时间特征（每个时间特征有sin/cos 2个值）
-        input_dim = 1 + len(self.time_features) * 2
-        logger.info(f"Model input_dim: {input_dim} (1 value + {len(self.time_features)} time features)")
+    def _load_model_and_baseline(self):
+        """加载模型、scaler 和基线（可重复调用实现热加载）"""
+        logger.info("Loading model, scaler, and baseline...")
 
-        self.model = LSTMPredictor(input_dim=input_dim)
-        self.model.load_state_dict(torch.load(self.settings["model"]["phase1_path"], map_location="cpu"))
+        # 加载 LSTM 模型
+        logger.info(f"Model input_dim: {self.input_dim} (1 value + {len(self.time_features)} time features)")
+        self.model = LSTMPredictor(input_dim=self.input_dim)
+        model_path = self.settings["model"]["phase1_path"]
+        self.model.load_state_dict(torch.load(model_path, map_location="cpu"))
         self.model.eval()
+        logger.info(f"✓ Model loaded from {model_path}")
 
         # 加载 CPU scaler（归一化参数）
         scaler_path = "model/phase1_cpu_scaler.json"
         self.scaler = CPUScaler.load(scaler_path)
+        logger.info(f"✓ Scaler loaded from {scaler_path}")
 
-        self.bucket_stats = load_bucket_stats(self.settings["baseline"]["phase1_path"])
+        # 加载基线统计
+        baseline_path = self.settings["baseline"]["phase1_path"]
+        self.bucket_stats = load_bucket_stats(baseline_path)
+        logger.info(f"✓ Baseline loaded from {baseline_path}")
+        logger.info("All components loaded successfully")
+
+    def reload_model(self):
+        """
+        热加载模型（无需重启服务）
+
+        使用场景：
+        1. 重新训练模型后
+        2. 更新基线后
+        3. 修改配置后
+
+        Returns:
+            bool: 是否加载成功
+        """
+        try:
+            logger.info("=" * 60)
+            logger.info("🔄 Reloading model, scaler, and baseline...")
+
+            # 重新加载配置
+            self._load_config()
+
+            # 重新加载模型和基线
+            self._load_model_and_baseline()
+
+            logger.info("✅ Reload completed successfully")
+            logger.info("=" * 60)
+            return True
+        except Exception as e:
+            logger.error(f"❌ Reload failed: {e}")
+            logger.error("Keeping old model in memory")
+            return False
 
     def fetch_last_window(self) -> pd.DataFrame:
         """
@@ -145,6 +195,10 @@ class Phase1Predictor:
 
             # 7. 反归一化预测值，还原到原始范围（0-100）
             pred_cpu = self.scaler.inverse_transform(np.array([pred_cpu_normalized]))[0]
+
+            # 7.5 限制预测值到合理范围 [0, 100]（防止 LSTM 输出异常值）
+            pred_cpu = float(np.clip(pred_cpu, 0, 100))
+            logger.debug(f"Prediction after clipping: {pred_cpu:.3f}")
 
             # 8. 获取当前实际CPU值（最后一个点，原始值）
             actual_cpu = df_seq.iloc[-1]["cpu"]

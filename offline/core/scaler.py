@@ -36,18 +36,30 @@ class CPUScaler:
 
     def fit(self, data: np.ndarray) -> 'CPUScaler':
         """
-        根据实际数据拟合 scaler
+        使用固定范围 [0, 100] 拟合 scaler（适用于 CPU 百分比数据）
 
         Args:
-            data: CPU 数据数组
+            data: CPU 数据数组（仅用于验证范围）
 
         Returns:
             self
         """
-        self.min_val = float(np.min(data))
-        self.max_val = float(np.max(data))
+        # 固定使用 0-100 范围，不使用数据的实际最小/最大值
+        # 这样可以确保反归一化后的值在合理范围内
+        self.min_val = 0.0
+        self.max_val = 100.0
         self.fitted = True
-        logger.info(f"Scaler fitted: min={self.min_val:.2f}, max={self.max_val:.2f}")
+
+        # 记录数据实际范围（仅用于日志和验证）
+        actual_min = float(np.min(data))
+        actual_max = float(np.max(data))
+        logger.info(f"Scaler fitted with fixed range: [0.0, 100.0]")
+        logger.info(f"Training data actual range: [{actual_min:.2f}, {actual_max:.2f}]")
+
+        # 验证数据是否在合理范围内
+        if actual_min < -1.0 or actual_max > 105.0:
+            logger.warning(f"⚠️  Training data range [{actual_min:.2f}, {actual_max:.2f}] seems abnormal for CPU percentage!")
+
         return self
 
     def transform(self, data: np.ndarray) -> np.ndarray:
